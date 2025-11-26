@@ -6,41 +6,38 @@ using DeviceManagementAPI.Models;
 
 namespace DeviceManagementAPI.Controllers
 {
-    [ApiController]
-    [Route("api/[controller]")]
     public class AssetController : ControllerBase
     {
         private readonly IAssetRepository _assetRepository;
         private readonly IMapper _mapper;
         private readonly ILogger<AssetController> _logger;
 
-        public AssetController(IAssetRepository assetRepository, IMapper mapper, ILogger<AssetController> logger)
+        public AssetController(
+            IAssetRepository assetRepository,
+            IMapper mapper,
+            ILogger<AssetController> logger)
         {
             _assetRepository = assetRepository;
             _mapper = mapper;
             _logger = logger;
         }
 
-        // ✅ GET: api/asset
-        [HttpGet]
-        public async Task<ActionResult<IEnumerable<AssetResponseDTO>>> GetAllAssets()
+
+        public async Task<IEnumerable<AssetResponseDTO>> GetAllAssets()
         {
             try
             {
                 var assets = await _assetRepository.GetAllAssetsAsync();
-                var assetDtos = _mapper.Map<IEnumerable<AssetResponseDTO>>(assets);
-                return Ok(assetDtos);
+                return _mapper.Map<IEnumerable<AssetResponseDTO>>(assets);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error retrieving assets.");
-                return StatusCode(500, "An internal server error occurred.");
+                throw;
             }
         }
 
-        // ✅ GET: api/asset/{id}
-        [HttpGet("{id}")]
-        public async Task<ActionResult<AssetResponseDTO>> GetAssetById(int id)
+        public async Task<AssetResponseDTO?> GetAssetById(int id)
         {
             try
             {
@@ -48,77 +45,63 @@ namespace DeviceManagementAPI.Controllers
                 if (asset == null)
                 {
                     _logger.LogWarning("Asset with ID {Id} not found.", id);
-                    return NotFound($"Asset with ID {id} not found.");
+                    return null;
                 }
 
-                var assetDto = _mapper.Map<AssetResponseDTO>(asset);
-                return Ok(assetDto);
+                return _mapper.Map<AssetResponseDTO>(asset);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error retrieving asset with ID {Id}.", id);
-                return StatusCode(500, "An internal server error occurred.");
+                throw;
             }
         }
 
-        // ✅ POST: api/asset
-        [HttpPost]
-        public async Task<ActionResult<AssetResponseDTO>> AddAsset([FromBody] AssetRequestDTO assetDto)
+        public async Task<AssetResponseDTO> AddAsset(AssetRequestDTO dto)
         {
             try
             {
-                if (!ModelState.IsValid)
-                    return BadRequest(ModelState);
-
-                var asset = _mapper.Map<Asset>(assetDto);
+                var asset = _mapper.Map<Asset>(dto);
                 var newId = await _assetRepository.AddAssetAsync(asset);
 
                 asset.AssetId = newId;
-                var response = _mapper.Map<AssetResponseDTO>(asset);
-
                 _logger.LogInformation("Asset created with ID {Id}.", newId);
-                return CreatedAtAction(nameof(GetAssetById), new { id = response.AssetId }, response);
+
+                return _mapper.Map<AssetResponseDTO>(asset);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error adding a new asset.");
-                return StatusCode(500, "Cannot add Asset because DeviceId does not exist.");
+                _logger.LogError(ex, "Error adding new asset.");
+                throw;
             }
         }
 
-        // ✅ PUT: api/asset/{id}
-        [HttpPut("{id}")]
-        public async Task<IActionResult> UpdateAsset(int id, [FromBody] AssetRequestDTO assetDto)
+
+        public async Task<bool> UpdateAsset(int id, AssetRequestDTO dto)
         {
             try
             {
-                if (!ModelState.IsValid)
-                    return BadRequest(ModelState);
-
                 var existingAsset = await _assetRepository.GetAssetByIdAsync(id);
                 if (existingAsset == null)
                 {
                     _logger.LogWarning("Asset with ID {Id} not found for update.", id);
-                    return NotFound($"Asset with ID {id} not found.");
+                    return false;
                 }
 
-                // Map changes from DTO → entity
-                _mapper.Map(assetDto, existingAsset);
+                _mapper.Map(dto, existingAsset);
                 await _assetRepository.UpdateAssetAsync(existingAsset);
 
                 _logger.LogInformation("Asset with ID {Id} updated successfully.", id);
-                return NoContent();
+                return true;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating asset with ID {Id}.", id);
-                return StatusCode(500, "An internal server error occurred.");
+                throw;
             }
         }
 
-        // ✅ DELETE: api/asset/{id}
-        [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteAsset(int id)
+        public async Task<bool> DeleteAsset(int id)
         {
             try
             {
@@ -126,18 +109,18 @@ namespace DeviceManagementAPI.Controllers
                 if (existingAsset == null)
                 {
                     _logger.LogWarning("Asset with ID {Id} not found for deletion.", id);
-                    return NotFound($"Asset with ID {id} not found.");
+                    return false;
                 }
 
                 await _assetRepository.DeleteAssetAsync(id);
-                _logger.LogInformation("Asset with ID {Id} deleted successfully.", id);
 
-                return NoContent();
+                _logger.LogInformation("Asset with ID {Id} deleted successfully.", id);
+                return true;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error deleting asset with ID {Id}.", id);
-                return StatusCode(500, "An internal server error occurred.");
+                throw;
             }
         }
     }
